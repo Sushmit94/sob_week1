@@ -1,0 +1,122 @@
+﻿{
+  "txid": "57fd7fb9c40946785d6413d6dad133f6e938660219f75617987416644cec570b",
+  "wtxid": "ab548e9369a3cb9918dbcbcccf19a94abbaf4e0779c6e84e699d35f84e6d7af3",
+  "version": 2,
+  "size": 222,
+  "vsize": 141,
+  "weight": 561,
+  "locktime": {
+    "raw": 0,
+    "type": "none",
+    "value": 0,
+    "description": "No absolute timelock (locktime = 0)"
+  },
+  "is_segwit": true,
+  "inputs": [
+    {
+      "index": 0,
+      "txid": "41330e5e78084b6d0a4762fa9ae01d4be2c4e1e3e75555cd7319ac2bbe1fb0b8",
+      "vout": 1,
+      "script_sig": {
+        "hex": "",
+        "asm": ""
+      },
+      "sequence": 4294967293,
+      "sequence_hex": "0xfffffffd",
+      "type": "p2wpkh",
+      "witness": [
+        "3044022071c148d5b01a0ce4ae0ede5fb8f5f7e75a41b3e8847270e34bfb83fb8f8e7d5a02201af1e0cc3a0e8c993ee6ead85e09e06f72efb4f42804ce0a2506ac3c52d4d14b01",
+        "02c3b0a85a8011e6d6de48b4aac2e48cda0eb11f1c2e51d0e5f85b04b7073c4bdc"
+      ],
+      "prevout": {
+        "value": 200000,
+        "scriptPubKey": "00146f5c9c29b64a1c3e74f52a2bdc9b0e04f0b0b97d"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "index": 0,
+      "value": 1000,
+      "value_btc": "0.00001000",
+      "script_pub_key": {
+        "hex": "00140d7985aa9e51367a6ba14e1a7c9db32870e0ef47",
+        "asm": "OP_0 0d7985aa9e51367a6ba14e1a7c9db32870e0ef47",
+        "type": "p2wpkh"
+      },
+      "address": "bc1qp4uct2572ym856apfcd8e8dn9pcwpm68jha7m7"
+    },
+    {
+      "index": 1,
+      "value": 100000,
+      "value_btc": "0.00100000",
+      "script_pub_key": {
+        "hex": "00146f5c9c29b64a1c3e74f52a2bdc9b0e04f0b0b97d",
+        "asm": "OP_0 6f5c9c29b64a1c3e74f52a2bdc9b0e04f0b0b97d",
+        "type": "p2wpkh"
+      },
+      "address": "bc1qdawfc2dkfgwrua849g4aexcwqnctpwta4cllc9"
+    }
+  ],
+  "fee": {
+    "total": 99000,
+    "total_btc": "0.00099000",
+    "rate": "702.13",
+    "rate_unit": "sat/vB"
+  },
+  "segwit_savings": {
+    "witness_bytes": 109,
+    "non_witness_bytes": 113,
+    "weight_actual": 561,
+    "weight_if_legacy": 888,
+    "savings_pct": "36.82"
+  },
+  "rbf": {
+    "signaling": true,
+    "signaling_inputs": [
+      0
+    ],
+    "description": "RBF signaling via input(s): 0 (sequence < 0xFFFFFFFE)"
+  },
+  "timelocks": {
+    "absolute": {
+      "raw": 0,
+      "type": "none",
+      "value": 0,
+      "description": "No absolute timelock (locktime = 0)"
+    },
+    "relative": [
+      {
+        "input_index": 0,
+        "sequence": 4294967293,
+        "enabled": false,
+        "type": "disabled",
+        "value": 0,
+        "description": "Relative timelock disabled (bit 31 set)"
+      }
+    ]
+  },
+  "witness_stacks": [
+    {
+      "input_index": 0,
+      "items": [
+        {
+          "hex": "3044022071c148d5b01a0ce4ae0ede5fb8f5f7e75a41b3e8847270e34bfb83fb8f8e7d5a02201af1e0cc3a0e8c993ee6ead85e09e06f72efb4f42804ce0a2506ac3c52d4d14b01",
+          "size": 71
+        },
+        {
+          "hex": "02c3b0a85a8011e6d6de48b4aac2e48cda0eb11f1c2e51d0e5f85b04b7073c4bdc",
+          "size": 33
+        }
+      ],
+      "total_bytes": 104
+    }
+  ],
+  "warnings": [
+    {
+      "code": "RBF_SIGNALING",
+      "message": "RBF signaling via input(s): 0 (sequence < 0xFFFFFFFE)",
+      "severity": "info"
+    }
+  ]
+}
