@@ -80,6 +80,16 @@ export class BufferReader {
         return Buffer.from(slice);
     }
 
+    /**
+     * Read n bytes as a zero-copy subarray view (no allocation).
+     */
+    readBytesView(n: number): Buffer {
+        this.checkBounds(n);
+        const slice = this.buffer.subarray(this.offset, this.offset + n);
+        this.offset += n;
+        return slice;
+    }
+
     readSlice(n: number): Buffer {
         return this.readBytes(n);
     }
@@ -138,6 +148,14 @@ export class BufferReader {
     }
 
     /**
+     * Peek at the next n bytes without copying (zero-copy view).
+     */
+    peekBytesView(n: number): Buffer {
+        this.checkBounds(n);
+        return this.buffer.subarray(this.offset, this.offset + n);
+    }
+
+    /**
      * Skip n bytes.
      */
     skip(n: number): void {
@@ -167,5 +185,12 @@ export class BufferReader {
      */
     sliceFrom(start: number, end: number): Buffer {
         return Buffer.from(this.buffer.subarray(start, end));
+    }
+
+    /**
+     * Zero-copy slice — returns a subarray view of the underlying buffer.
+     */
+    sliceView(start: number, end: number): Buffer {
+        return this.buffer.subarray(start, end);
     }
 }

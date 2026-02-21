@@ -24,19 +24,13 @@ export function generateWarnings(
 ): Warning[] {
     const warnings: Warning[] = [];
 
-    // HIGH_FEE: fee > 1 BTC (100,000,000 sats) or fee rate > 1000 sat/vB
+    // HIGH_FEE: fee > 1,000,000 sats OR fee rate > 200 sat/vB
     if (feeResult) {
-        if (feeResult.fee > 100_000_000) {
+        if (feeResult.fee > 1_000_000 || parseFloat(feeResult.feeRate) > 200) {
             warnings.push({
                 code: 'HIGH_FEE',
-                message: `Transaction fee is extremely high: ${feeResult.fee} satoshis (${(feeResult.fee / 1e8).toFixed(8)} BTC)`,
+                message: `Transaction fee is high: ${feeResult.fee} satoshis, rate: ${feeResult.feeRate} sat/vB`,
                 severity: 'critical',
-            });
-        } else if (parseFloat(feeResult.feeRate) > 1000) {
-            warnings.push({
-                code: 'HIGH_FEE',
-                message: `Fee rate is high: ${feeResult.feeRate} sat/vB`,
-                severity: 'warning',
             });
         }
     }

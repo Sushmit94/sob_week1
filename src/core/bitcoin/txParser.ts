@@ -2,6 +2,9 @@
  * Full Bitcoin transaction parser — SegWit-aware.
  * Parses from raw hex, tracks byte positions for weight calculation.
  * No external Bitcoin libraries.
+ *
+ * PERFORMANCE: Supports a lightweight mode for batch block processing
+ * that skips unused hex conversions and buffer copies.
  */
 
 import { BufferReader } from './bufferReader';
@@ -46,11 +49,14 @@ export interface ParsedTransaction {
 
 /**
  * Parse a raw transaction from a Buffer.
+ * @param raw The raw transaction bytes
+ * @param lightweight If true, skip rawHex/rawBuffer and defer some hex conversions for speed
  */
-export function parseTransaction(raw: Buffer): ParsedTransaction {
+export function parseTransaction(raw: Buffer, lightweight: boolean = false): ParsedTransaction {
     const reader = new BufferReader(raw);
 
     // Version (4 bytes)
+    const versionStart = reader.position;
     const version = reader.readInt32LE();
 
     // Check for SegWit marker (0x00) + flag (0x01)
@@ -65,16 +71,22 @@ export function parseTransaction(raw: Buffer): ParsedTransaction {
         isSegwit = true;
     }
 
+    // Track position for non-witness extraction
+    const inputsStart = reader.position;
+
     // Inputs
     const inputCount = reader.readVarInt();
     const inputs: TxInput[] = [];
     for (let i = 0; i < inputCount; i++) {
-        const txidBytes = reader.readBytes(32);
-        const txid = bufferToHex(Buffer.from(txidBytes).reverse());
+        // Use a view instead of copy for txid bytes
+        const txidView = reader.readBytesView(32);
+        const txidReversed = Buffer.from(txidView);
+        txidReversed.reverse();
+        const txid = txidReversed.toString('hex');
         const vout = reader.readUInt32LE();
         const scriptSigLen = reader.readVarInt();
-        const scriptSigBytes = reader.readBytes(scriptSigLen);
-        const scriptSig = bufferToHex(scriptSigBytes);
+        const scriptSigBytes = lightweight ? reader.readBytesView(scriptSigLen) : reader.readBytes(scriptSigLen);
+        const scriptSig = lightweight ? '' : scriptSigBytes.toString('hex');
         const sequence = reader.readUInt32LE();
 
         inputs.push({
@@ -96,7 +108,7 @@ export function parseTransaction(raw: Buffer): ParsedTransaction {
         const value = Number(valueBigInt);
         const scriptPubKeyLen = reader.readVarInt();
         const scriptPubKeyBytes = reader.readBytes(scriptPubKeyLen);
-        const scriptPubKey = bufferToHex(scriptPubKeyBytes);
+        const scriptPubKey = lightweight ? '' : scriptPubKeyBytes.toString('hex');
 
         outputs.push({
             value,
@@ -107,33 +119,56 @@ export function parseTransaction(raw: Buffer): ParsedTransaction {
         });
     }
 
+    // Track position after outputs (before witness)
+    const afterOutputs = reader.position;
+
     // Witness data (if SegWit)
     if (isSegwit) {
         for (let i = 0; i < inputCount; i++) {
             const witnessCount = reader.readVarInt();
-            const witnessItems: string[][] = [];
-            const witnessBufferItems: Buffer[][] = [];
-            const items: string[] = [];
-            const bufItems: Buffer[] = [];
-            for (let j = 0; j < witnessCount; j++) {
-                const itemLen = reader.readVarInt();
-                const itemBytes = reader.readBytes(itemLen);
-                items.push(bufferToHex(itemBytes));
-                bufItems.push(itemBytes);
+            if (lightweight) {
+                // In lightweight mode, just skip witness bytes without converting to hex
+                const bufItems: Buffer[] = [];
+                const items: string[] = [];
+                for (let j = 0; j < witnessCount; j++) {
+                    const itemLen = reader.readVarInt();
+                    const itemBytes = reader.readBytesView(itemLen);
+                    bufItems.push(itemBytes);
+                    items.push(''); // placeholder
+                }
+                inputs[i].witness = [items];
+                inputs[i].witnessBuffers = [bufItems];
+            } else {
+                const items: string[] = [];
+                const bufItems: Buffer[] = [];
+                for (let j = 0; j < witnessCount; j++) {
+                    const itemLen = reader.readVarInt();
+                    const itemBytes = reader.readBytes(itemLen);
+                    items.push(itemBytes.toString('hex'));
+                    bufItems.push(itemBytes);
+                }
+                inputs[i].witness = [items];
+                inputs[i].witnessBuffers = [bufItems];
             }
-            inputs[i].witness = [items];
-            inputs[i].witnessBuffers = [bufItems];
         }
     }
 
     // Locktime (4 bytes)
     const locktime = reader.readUInt32LE();
+    const txEnd = reader.position;
 
-    // Build non-witness serialization
-    const nonWitnessBytes = buildNonWitnessSerialization(version, inputs, outputs, locktime);
+    // Build non-witness serialization by slicing from raw buffer
+    let nonWitnessBytes: Buffer;
+    if (!isSegwit) {
+        nonWitnessBytes = Buffer.from(raw.subarray(0, txEnd));
+    } else {
+        const versionBuf = raw.subarray(versionStart, versionStart + 4);
+        const ioData = raw.subarray(inputsStart, afterOutputs);
+        const locktimeBuf = raw.subarray(txEnd - 4, txEnd);
+        nonWitnessBytes = Buffer.concat([versionBuf, ioData, locktimeBuf]);
+    }
 
-    // Calculate sizes
-    const size = raw.length;
+    const size = txEnd;
     const strippedSize = nonWitnessBytes.length;
     const witnessSize = size - strippedSize;
 
@@ -143,75 +178,13 @@ export function parseTransaction(raw: Buffer): ParsedTransaction {
         outputs,
         locktime,
         isSegwit,
-        rawHex: bufferToHex(raw),
-        rawBuffer: raw,
+        rawHex: lightweight ? '' : raw.subarray(0, size).toString('hex'),
+        rawBuffer: lightweight ? Buffer.alloc(0) : Buffer.from(raw.subarray(0, size)),
         nonWitnessBytes,
         size,
         strippedSize,
         witnessSize,
     };
-}
-
-/**
- * Build the non-witness serialization of a transaction (for TXID calculation).
- * Format: version + inputCount + inputs + outputCount + outputs + locktime
- */
-function buildNonWitnessSerialization(
-    version: number,
-    inputs: TxInput[],
-    outputs: TxOutput[],
-    locktime: number
-): Buffer {
-    const parts: Buffer[] = [];
-
-    // Version
-    const versionBuf = Buffer.alloc(4);
-    versionBuf.writeInt32LE(version, 0);
-    parts.push(versionBuf);
-
-    // Input count
-    parts.push(encodeVarInt(inputs.length));
-
-    // Inputs
-    for (const input of inputs) {
-        // txid (reversed back to internal byte order)
-        const txidBuf = Buffer.from(input.txid, 'hex');
-        txidBuf.reverse();
-        parts.push(txidBuf);
-
-        const voutBuf = Buffer.alloc(4);
-        voutBuf.writeUInt32LE(input.vout, 0);
-        parts.push(voutBuf);
-
-        const scriptSigBuf = Buffer.from(input.scriptSig, 'hex');
-        parts.push(encodeVarInt(scriptSigBuf.length));
-        parts.push(scriptSigBuf);
-
-        const seqBuf = Buffer.alloc(4);
-        seqBuf.writeUInt32LE(input.sequence, 0);
-        parts.push(seqBuf);
-    }
-
-    // Output count
-    parts.push(encodeVarInt(outputs.length));
-
-    // Outputs
-    for (const output of outputs) {
-        const valueBuf = Buffer.alloc(8);
-        valueBuf.writeBigUInt64LE(output.valueBigInt, 0);
-        parts.push(valueBuf);
-
-        const scriptBuf = output.scriptPubKeyBytes;
-        parts.push(encodeVarInt(scriptBuf.length));
-        parts.push(scriptBuf);
-    }
-
-    // Locktime
-    const locktimeBuf = Buffer.alloc(4);
-    locktimeBuf.writeUInt32LE(locktime, 0);
-    parts.push(locktimeBuf);
-
-    return Buffer.concat(parts);
 }
 
 function encodeVarInt(value: number): Buffer {
@@ -267,9 +240,9 @@ export function buildWitnessSerialization(tx: ParsedTransaction): Buffer {
         voutBuf.writeUInt32LE(input.vout, 0);
         parts.push(voutBuf);
 
-        const scriptSigBuf = Buffer.from(input.scriptSig, 'hex');
-        parts.push(encodeVarInt(scriptSigBuf.length));
-        parts.push(scriptSigBuf);
+        // Use scriptSigBytes directly since scriptSig might be empty in lightweight mode
+        parts.push(encodeVarInt(input.scriptSigBytes.length));
+        parts.push(Buffer.from(input.scriptSigBytes));
 
         const seqBuf = Buffer.alloc(4);
         seqBuf.writeUInt32LE(input.sequence, 0);
@@ -285,19 +258,17 @@ export function buildWitnessSerialization(tx: ParsedTransaction): Buffer {
         valueBuf.writeBigUInt64LE(output.valueBigInt, 0);
         parts.push(valueBuf);
 
-        const scriptBuf = output.scriptPubKeyBytes;
-        parts.push(encodeVarInt(scriptBuf.length));
-        parts.push(scriptBuf);
+        parts.push(encodeVarInt(output.scriptPubKeyBytes.length));
+        parts.push(Buffer.from(output.scriptPubKeyBytes));
     }
 
-    // Witness
+    // Witness — use witnessBuffers directly
     for (const input of tx.inputs) {
-        const stack = input.witness.length > 0 ? input.witness[0] : [];
-        parts.push(encodeVarInt(stack.length));
-        for (const item of stack) {
-            const itemBuf = Buffer.from(item, 'hex');
+        const bufStack = input.witnessBuffers.length > 0 ? input.witnessBuffers[0] : [];
+        parts.push(encodeVarInt(bufStack.length));
+        for (const itemBuf of bufStack) {
             parts.push(encodeVarInt(itemBuf.length));
-            parts.push(itemBuf);
+            parts.push(Buffer.from(itemBuf));
         }
     }
 

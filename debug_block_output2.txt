@@ -1,0 +1,12 @@
+﻿DEBUG: Found magic at offset 0
+DEBUG: Block size: 1638835
+DEBUG: Read block data. Remaining: 131821464
+DEBUG: Calling parseSingleBlock, blockData.length = 1638835 , type = object , isBuffer = true
+DEBUG: blockData first 8 bytes: 0020df245a8d6f2a
+{
+  "ok": false,
+  "error": {
+    "code": "MALFORMED_BLOCK",
+    "message": "Failed to parse block: BufferReader: attempted to read 4 bytes at offset 0, but only 0 bytes remain (total: 0)"
+  }
+}

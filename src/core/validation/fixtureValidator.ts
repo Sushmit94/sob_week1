@@ -6,10 +6,12 @@
 import { makeError, makeSuccess, ChainLensResult, ErrorCodes } from './error';
 
 export interface TransactionFixture {
-    raw_hex: string;
+    raw_tx: string;
     prevouts?: {
-        value: number;
-        scriptPubKey: string;
+        txid: string;
+        vout: number;
+        value_sats: number;
+        script_pubkey_hex: string;
     }[];
 }
 
@@ -23,25 +25,25 @@ export function validateFixture(data: unknown): ChainLensResult<TransactionFixtu
 
     const obj = data as Record<string, unknown>;
 
-    if (typeof obj.raw_hex !== 'string') {
-        return makeError(ErrorCodes.INVALID_FIXTURE, 'Fixture must contain a "raw_hex" string field');
+    if (typeof obj.raw_tx !== 'string') {
+        return makeError(ErrorCodes.INVALID_FIXTURE, 'Fixture must contain a "raw_tx" string field');
     }
 
-    const rawHex = obj.raw_hex as string;
+    const rawTx = obj.raw_tx as string;
 
     // Validate hex
-    const cleaned = rawHex.replace(/\s+/g, '');
+    const cleaned = rawTx.replace(/\s+/g, '');
     if (cleaned.length === 0) {
-        return makeError(ErrorCodes.INVALID_HEX, 'raw_hex is empty');
+        return makeError(ErrorCodes.INVALID_HEX, 'raw_tx is empty');
     }
     if (cleaned.length % 2 !== 0) {
-        return makeError(ErrorCodes.INVALID_HEX, 'raw_hex has odd length');
+        return makeError(ErrorCodes.INVALID_HEX, 'raw_tx has odd length');
     }
     if (!/^[0-9a-fA-F]+$/.test(cleaned)) {
-        return makeError(ErrorCodes.INVALID_HEX, 'raw_hex contains non-hex characters');
+        return makeError(ErrorCodes.INVALID_HEX, 'raw_tx contains non-hex characters');
     }
 
-    const result: TransactionFixture = { raw_hex: cleaned };
+    const result: TransactionFixture = { raw_tx: cleaned };
 
     // Validate prevouts (optional)
     if (obj.prevouts !== undefined) {
@@ -49,19 +51,37 @@ export function validateFixture(data: unknown): ChainLensResult<TransactionFixtu
             return makeError(ErrorCodes.INVALID_FIXTURE, '"prevouts" must be an array');
         }
 
-        const prevouts: { value: number; scriptPubKey: string }[] = [];
+        const prevouts: { txid: string; vout: number; value_sats: number; script_pubkey_hex: string }[] = [];
         for (let i = 0; i < (obj.prevouts as unknown[]).length; i++) {
             const p = (obj.prevouts as unknown[])[i] as Record<string, unknown>;
             if (!p || typeof p !== 'object') {
                 return makeError(ErrorCodes.INVALID_FIXTURE, `prevout[${i}] must be an object`);
             }
-            if (typeof p.value !== 'number') {
-                return makeError(ErrorCodes.INVALID_FIXTURE, `prevout[${i}].value must be a number`);
+            if (typeof p.txid !== 'string') {
+                return makeError(ErrorCodes.INVALID_FIXTURE, `prevout[${i}].txid must be a string`);
             }
-            if (typeof p.scriptPubKey !== 'string') {
-                return makeError(ErrorCodes.INVALID_FIXTURE, `prevout[${i}].scriptPubKey must be a hex string`);
+            if (typeof p.vout !== 'number') {
+                return makeError(ErrorCodes.INVALID_FIXTURE, `prevout[${i}].vout must be a number`);
             }
-            prevouts.push({ value: p.value, scriptPubKey: p.scriptPubKey });
+            if (typeof p.value_sats !== 'number') {
+                return makeError(ErrorCodes.INVALID_FIXTURE, `prevout[${i}].value_sats must be a number`);
+            }
+            if (typeof p.script_pubkey_hex !== 'string') {
+                return makeError(ErrorCodes.INVALID_FIXTURE, `prevout[${i}].script_pubkey_hex must be a hex string`);
+            }
+
+            // Validate script_pubkey_hex format
+            const scriptCleaned = p.script_pubkey_hex.replace(/\s+/g, '');
+            if (scriptCleaned.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(scriptCleaned)) {
+                return makeError(ErrorCodes.INVALID_HEX, `prevout[${i}].script_pubkey_hex is invalid hex`);
+            }
+
+            prevouts.push({
+                txid: p.txid,
+                vout: p.vout,
+                value_sats: p.value_sats,
+                script_pubkey_hex: scriptCleaned
+            });
         }
 
         result.prevouts = prevouts;

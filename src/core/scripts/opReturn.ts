@@ -6,7 +6,7 @@
 
 export interface OpReturnData {
     raw: string;
-    utf8: string;
+    utf8: string | null;
     protocol: 'omni' | 'opentimestamps' | 'unknown';
     pushes: string[];
 }
@@ -65,7 +65,13 @@ export function parseOpReturn(scriptPubKey: Buffer): OpReturnData | null {
 
     const concatenated = Buffer.concat(pushes);
     const raw = concatenated.toString('hex');
-    const utf8 = concatenated.toString('utf-8').replace(/[^\x20-\x7E]/g, '.');
+    let utf8: string | null = null;
+    try {
+        const decoder = new TextDecoder('utf-8', { fatal: true });
+        utf8 = decoder.decode(concatenated);
+    } catch {
+        utf8 = null;
+    }
 
     const protocol = detectProtocol(concatenated, pushes);
 
@@ -93,16 +99,10 @@ function detectProtocol(data: Buffer, pushes: Buffer[]): 'omni' | 'opentimestamp
         if (prefix === 'omni') return 'omni';
     }
 
-    // OpenTimestamps: first push starts with 0x055841444346 (OADF prefix)
-    if (data.length >= 1) {
+    // OpenTimestamps: data starts with 0109f91102
+    if (data.length >= 5) {
         const hex = data.toString('hex');
-        if (hex.startsWith('055841444366')) return 'opentimestamps';
-    }
-
-    // OpenTimestamps: tag byte 0x05 followed by "OADF"
-    if (pushes.length > 0) {
-        const firstHex = pushes[0].toString('hex');
-        if (firstHex.startsWith('055841444366')) return 'opentimestamps';
+        if (hex.startsWith('0109f91102')) return 'opentimestamps';
     }
 
     return 'unknown';

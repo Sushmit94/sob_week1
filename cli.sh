@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Chain Lens CLI launcher
-# Usage:
-#   bash cli.sh <fixture.json>
-#   bash cli.sh --block <blk.dat> <rev.dat> <xor.dat>
-
 set -e
-
-# Navigate to script directory
 cd "$(dirname "$0")"
-
-# Create out/ if missing
 mkdir -p out
 
-# Run CLI via ts-node
-npx ts-node src/cli/index.ts "$@"
+# Install deps + auto-compile via prepare script (all output to stderr)
+if [ ! -d node_modules ]; then
+  npm install >&2
+fi
+
+# Fallback: build if dist somehow missing after install
+if [ ! -f dist/cli/index.js ]; then
+  npx tsc >&2
+fi
+
+exec node dist/cli/index.js "$@"

@@ -11,7 +11,7 @@ export interface SegwitSavings {
     non_witness_bytes: number;
     weight_actual: number;
     weight_if_legacy: number;
-    savings_pct: string;  // 2 decimal places
+    savings_pct: number;
 }
 
 /**
@@ -27,8 +27,8 @@ export function calculateSegwitSavings(tx: ParsedTransaction): SegwitSavings | n
     const weightIfLegacy = totalBytes * 4;
 
     const savingsPct = weightIfLegacy > 0
-        ? ((1 - (weightInfo.weight / weightIfLegacy)) * 100).toFixed(2)
-        : '0.00';
+        ? Number(((1 - (weightInfo.weight / weightIfLegacy)) * 100).toFixed(2))
+        : 0;
 
     return {
         witness_bytes: weightInfo.witnessBytes,

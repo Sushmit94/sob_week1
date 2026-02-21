@@ -11,7 +11,7 @@ package-lock.json
 ################################
 # Build output
 ################################
-dist/
+# dist/ is NOT ignored — pre-compiled JS is committed for CI performance
 build/
 coverage/
 

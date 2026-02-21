@@ -14,7 +14,7 @@ import { parseBlock } from '../../core/bitcoin/blockParser';
 /**
  * Handle POST /api/analyze
  * Accepts JSON body with:
- *   { raw_hex: "...", prevouts: [...] }   — fixture format
+ *   { raw_tx: "...", prevouts: [...] }   — fixture format
  *   { hex: "..." }                        — raw hex only
  */
 export function handleAnalyze(req: Request, res: Response): void {
@@ -27,7 +27,7 @@ export function handleAnalyze(req: Request, res: Response): void {
         }
 
         // Try fixture format first
-        if (body.raw_hex) {
+        if (body.raw_tx) {
             const validation = validateFixture(body);
             if (!validation.ok) {
                 res.status(400).json(validation);
@@ -35,10 +35,10 @@ export function handleAnalyze(req: Request, res: Response): void {
             }
 
             const fixture = validation.data;
-            const rawBuf = hexToBuffer(fixture.raw_hex);
+            const rawBuf = hexToBuffer(fixture.raw_tx);
             const tx = parseTransaction(rawBuf);
             const result = analyzeTransaction(tx, fixture.prevouts);
-            res.json({ ok: true, ...result });
+            res.json(result);
             return;
         }
 
@@ -54,18 +54,20 @@ export function handleAnalyze(req: Request, res: Response): void {
             const tx = parseTransaction(rawBuf);
 
             // Parse prevouts if provided separately
-            let prevouts: { value: number; scriptPubKey: string }[] | undefined;
+            // Internal prevouts from API bodies might still need mapping if they don't match strict fixture shape
+            // For now assuming API callers provide valid prevout shapes if manually calling /analyze
+            let prevouts: any[] | undefined;
             if (body.prevouts && Array.isArray(body.prevouts)) {
                 prevouts = body.prevouts;
             }
 
             const result = analyzeTransaction(tx, prevouts);
-            res.json({ ok: true, ...result });
+            res.json(result);
             return;
         }
 
         res.status(400).json(
-            makeError(ErrorCodes.INVALID_FIXTURE, 'Request must contain "raw_hex" or "hex" field')
+            makeError(ErrorCodes.INVALID_FIXTURE, 'Request must contain "raw_tx" or "hex" field')
         );
     } catch (e: any) {
         res.status(500).json(
@@ -109,21 +111,19 @@ export function handleAnalyzeBlock(req: Request, res: Response): void {
             ok: true,
             block_hash: block.blockHash,
             header: block.header,
-            coinbase: block.coinbase,
-            summary: block.summary,
             validation: {
                 merkle_valid: block.validation.merkleValid,
                 computed_merkle_root: block.validation.computedMerkleRoot,
                 coinbase_valid: block.validation.coinbaseValid,
                 bip34_height: block.validation.bip34Height,
             },
+            tx_count: block.transactions.length,
             transactions: block.txids.map((txid, idx) => ({
                 index: idx,
                 txid,
                 is_coinbase: idx === 0,
             })),
-            undo_available: block.undoAvailable,
-            warnings: block.validation.warnings,
+            undo_available: !!block.undoData,
         };
 
         res.json(output);

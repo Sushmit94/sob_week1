@@ -55,7 +55,7 @@ export function runTransactionMode(fixturePath: string): void {
     // Parse transaction
     let tx;
     try {
-        const rawBuf = hexToBuffer(fixture.raw_hex);
+        const rawBuf = hexToBuffer(fixture.raw_tx);
         tx = parseTransaction(rawBuf);
     } catch (e: any) {
         const err = makeError(ErrorCodes.PARSE_ERROR, `Failed to parse transaction: ${e.message}`);

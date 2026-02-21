@@ -120,7 +120,7 @@ export function toAsmString(ops: DisassembledOp[]): string {
     return ops
         .map((op) => {
             if (op.dataHex && op.dataHex !== '[TRUNCATED]') {
-                return op.dataHex;
+                return `${op.opcodeName} ${op.dataHex}`;
             }
             if (op.dataHex === '[TRUNCATED]') {
                 return `${op.opcodeName} [TRUNCATED]`;

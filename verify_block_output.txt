@@ -1,0 +1,7 @@
+﻿{
+  "ok": false,
+  "error": {
+    "code": "MALFORMED_BLOCK",
+    "message": "Failed to parse block: Failed to allocate memory"
+  }
+}
