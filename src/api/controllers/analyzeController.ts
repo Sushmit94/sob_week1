@@ -4,6 +4,7 @@
  */
 
 import { Request, Response } from 'express';
+import { gunzipSync } from 'zlib';
 import { hexToBuffer } from '../../utils/hex';
 import { parseTransaction } from '../../core/bitcoin/txParser';
 import { validateFixture, validateRawHex } from '../../core/validation/fixtureValidator';
@@ -24,6 +25,11 @@ export function handleAnalyze(req: Request, res: Response): void {
         if (!body || typeof body !== 'object') {
             res.status(400).json(makeError(ErrorCodes.INVALID_FIXTURE, 'Request body must be a JSON object'));
             return;
+        }
+
+        // Normalize: accept raw_hex as alias for raw_tx
+        if (body.raw_hex && !body.raw_tx) {
+            body.raw_tx = body.raw_hex;
         }
 
         // Try fixture format first
@@ -53,12 +59,15 @@ export function handleAnalyze(req: Request, res: Response): void {
             const rawBuf = hexToBuffer(hexValidation.data);
             const tx = parseTransaction(rawBuf);
 
-            // Parse prevouts if provided separately
-            // Internal prevouts from API bodies might still need mapping if they don't match strict fixture shape
-            // For now assuming API callers provide valid prevout shapes if manually calling /analyze
+            // Normalize prevouts from various field name conventions
             let prevouts: any[] | undefined;
             if (body.prevouts && Array.isArray(body.prevouts)) {
-                prevouts = body.prevouts;
+                prevouts = body.prevouts.map((p: any) => ({
+                    txid: p.txid || p.txId || '',
+                    vout: p.vout ?? p.index ?? 0,
+                    value_sats: p.value_sats ?? p.value ?? p.amount ?? 0,
+                    script_pubkey_hex: p.script_pubkey_hex || p.scriptPubKey || p.script_pub_key || p.scriptpubkey || '',
+                }));
             }
 
             const result = analyzeTransaction(tx, prevouts);
@@ -70,9 +79,18 @@ export function handleAnalyze(req: Request, res: Response): void {
             makeError(ErrorCodes.INVALID_FIXTURE, 'Request must contain "raw_tx" or "hex" field')
         );
     } catch (e: any) {
-        res.status(500).json(
-            makeError(ErrorCodes.PARSE_ERROR, `Analysis failed: ${e.message}`)
-        );
+        const msg = e.message || String(e);
+        // Detect buffer overflow / malformed hex errors
+        if (msg.includes('BufferReader') || msg.includes('attempted to read')) {
+            res.status(400).json(
+                makeError(ErrorCodes.PARSE_ERROR,
+                    `Transaction hex appears malformed or truncated. Ensure you pasted the complete raw transaction hex. Details: ${msg}`)
+            );
+        } else {
+            res.status(500).json(
+                makeError(ErrorCodes.PARSE_ERROR, `Analysis failed: ${msg}`)
+            );
+        }
     }
 }
 
@@ -80,6 +98,16 @@ export function handleAnalyze(req: Request, res: Response): void {
  * Handle POST /api/analyze/block
  * Accepts multipart file upload with fields: blk, rev, xor
  */
+/**
+ * Auto-detect gzip magic bytes (0x1f 0x8b) and decompress if needed.
+ */
+function maybeGunzip(buf: Buffer): Buffer {
+    if (buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b) {
+        return gunzipSync(buf);
+    }
+    return buf;
+}
+
 export function handleAnalyzeBlock(req: Request, res: Response): void {
     try {
         const files = req.files as Record<string, Express.Multer.File[]> | undefined;
@@ -91,9 +119,10 @@ export function handleAnalyzeBlock(req: Request, res: Response): void {
             return;
         }
 
-        const blkData = files.blk[0].buffer;
-        const revData = files.rev[0].buffer;
-        const xorData = files.xor[0].buffer;
+        // Auto-decompress gzip files (e.g. blk05051.dat.gz)
+        const blkData = maybeGunzip(files.blk[0].buffer);
+        const revData = maybeGunzip(files.rev[0].buffer);
+        const xorData = maybeGunzip(files.xor[0].buffer);
 
         const block = parseBlock(blkData, revData, xorData);
 

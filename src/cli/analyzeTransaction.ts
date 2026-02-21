@@ -60,10 +60,17 @@ export function analyzeTransaction(
     const wtxid = tx.isSegwit ? computeWtxid(tx) : null;
     const weightInfo = calculateWeight(tx);
 
-    // Map inputs to prevouts by (txid, vout)
-    const matchedPrevouts = tx.inputs.map((input) => {
+    // Map inputs to prevouts by (txid, vout), falling back to index-based matching
+    const matchedPrevouts = tx.inputs.map((input, idx) => {
         if (!prevouts) return undefined;
-        return prevouts.find(p => p.txid === input.txid && p.vout === input.vout);
+        // First try exact txid+vout match
+        const exact = prevouts.find(p => p.txid === input.txid && p.vout === input.vout);
+        if (exact) return exact;
+        // Fallback: if prevouts have empty/missing txid, match by index
+        if (prevouts.length > idx && (!prevouts[idx].txid || prevouts[idx].txid === '')) {
+            return prevouts[idx];
+        }
+        return undefined;
     });
 
     // Calculate totals

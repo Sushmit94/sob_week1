@@ -9,7 +9,7 @@ import multer from 'multer';
 import { handleAnalyze, handleAnalyzeBlock } from '../controllers/analyzeController';
 
 const router = Router();
-const upload = multer({ storage: multer.memoryStorage() });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 200 * 1024 * 1024 } });
 
 router.post('/', handleAnalyze);
 router.post(

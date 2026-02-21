@@ -17,6 +17,11 @@ export interface TransactionFixture {
 
 /**
  * Validate a JSON fixture object.
+ * Accepts flexible field names for broader compatibility:
+ *   - raw_tx or raw_hex
+ *   - prevout.value_sats or prevout.value
+ *   - prevout.script_pubkey_hex or prevout.scriptPubKey
+ *   - prevout.txid and prevout.vout are optional (not all sources include them)
  */
 export function validateFixture(data: unknown): ChainLensResult<TransactionFixture> {
     if (!data || typeof data !== 'object') {
@@ -25,14 +30,14 @@ export function validateFixture(data: unknown): ChainLensResult<TransactionFixtu
 
     const obj = data as Record<string, unknown>;
 
-    if (typeof obj.raw_tx !== 'string') {
-        return makeError(ErrorCodes.INVALID_FIXTURE, 'Fixture must contain a "raw_tx" string field');
+    // Accept raw_hex as alias for raw_tx
+    const rawTxField = (obj.raw_tx ?? obj.raw_hex) as string | undefined;
+    if (typeof rawTxField !== 'string') {
+        return makeError(ErrorCodes.INVALID_FIXTURE, 'Fixture must contain a "raw_tx" (or "raw_hex") string field');
     }
 
-    const rawTx = obj.raw_tx as string;
-
     // Validate hex
-    const cleaned = rawTx.replace(/\s+/g, '');
+    const cleaned = rawTxField.replace(/\s+/g, '');
     if (cleaned.length === 0) {
         return makeError(ErrorCodes.INVALID_HEX, 'raw_tx is empty');
     }
@@ -57,29 +62,30 @@ export function validateFixture(data: unknown): ChainLensResult<TransactionFixtu
             if (!p || typeof p !== 'object') {
                 return makeError(ErrorCodes.INVALID_FIXTURE, `prevout[${i}] must be an object`);
             }
-            if (typeof p.txid !== 'string') {
-                return makeError(ErrorCodes.INVALID_FIXTURE, `prevout[${i}].txid must be a string`);
+
+            // Accept flexible field names
+            const txid = (p.txid ?? p.txId ?? '') as string;
+            const vout = (p.vout ?? p.index ?? 0) as number;
+            const valueSats = (p.value_sats ?? p.value ?? p.amount) as number | undefined;
+            const scriptHex = (p.script_pubkey_hex ?? p.scriptPubKey ?? p.script_pub_key ?? p.scriptpubkey) as string | undefined;
+
+            if (valueSats === undefined || typeof valueSats !== 'number') {
+                return makeError(ErrorCodes.INVALID_FIXTURE, `prevout[${i}] must have a numeric value (value_sats or value)`);
             }
-            if (typeof p.vout !== 'number') {
-                return makeError(ErrorCodes.INVALID_FIXTURE, `prevout[${i}].vout must be a number`);
-            }
-            if (typeof p.value_sats !== 'number') {
-                return makeError(ErrorCodes.INVALID_FIXTURE, `prevout[${i}].value_sats must be a number`);
-            }
-            if (typeof p.script_pubkey_hex !== 'string') {
-                return makeError(ErrorCodes.INVALID_FIXTURE, `prevout[${i}].script_pubkey_hex must be a hex string`);
+            if (scriptHex === undefined || typeof scriptHex !== 'string') {
+                return makeError(ErrorCodes.INVALID_FIXTURE, `prevout[${i}] must have a script hex string (script_pubkey_hex or scriptPubKey)`);
             }
 
             // Validate script_pubkey_hex format
-            const scriptCleaned = p.script_pubkey_hex.replace(/\s+/g, '');
+            const scriptCleaned = scriptHex.replace(/\s+/g, '');
             if (scriptCleaned.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(scriptCleaned)) {
                 return makeError(ErrorCodes.INVALID_HEX, `prevout[${i}].script_pubkey_hex is invalid hex`);
             }
 
             prevouts.push({
-                txid: p.txid,
-                vout: p.vout,
-                value_sats: p.value_sats,
+                txid: typeof txid === 'string' ? txid : '',
+                vout: typeof vout === 'number' ? vout : 0,
+                value_sats: valueSats,
                 script_pubkey_hex: scriptCleaned
             });
         }
